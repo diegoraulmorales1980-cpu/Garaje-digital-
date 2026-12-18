@@ -1,0 +1,309 @@
+```html
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Garaje Digital — Bitácora de Mantenimiento Automotriz</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Fuente Inter -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Librería QRCode.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            garaje: {
+              bg: '#0b0f17',
+              card: '#131a26',
+              border: '#232f42',
+              accent: '#f59e0b',
+              accentHover: '#d97706'
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #0b0f17;
+      color: #f1f5f9;
+      font-family: 'Inter', sans-serif;
+    }
+    /* Scrollbar sutil */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0b0f17; }
+    ::-webkit-scrollbar-thumb { background: #2d3b52; border-radius: 9999px; }
+    /* Ocultar scrollbar en tabs móviles */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Estilos de impresión para etiqueta QR / Ficha */
+    @media print {
+      body { background: white !important; color: black !important; }
+      .no-print { display: none !important; }
+      #print-area {
+        display: block !important;
+        background: white !important;
+        color: black !important;
+        border: 2px solid #000 !important;
+        box-shadow: none !important;
+        padding: 20px !important;
+        max-width: 100% !important;
+        margin: 0 auto !important;
+      }
+      #print-area * { color: black !important; border-color: #ccc !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOAST / MENSAJE FLOTANTE -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden transform transition-all duration-300 no-print">
+    <div id="toast-content" class="bg-slate-800 border border-slate-600 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 text-sm font-medium">
+      <span id="toast-icon">✅</span>
+      <span id="toast-msg">Operación realizada</span>
+    </div>
+  </div>
+
+  <!-- MODAL CONFIRMACIÓN PERSONALIZADO (Sin confirm/alert) -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div class="bg-garaje-card border border-garaje-border rounded-2xl max-w-sm w-full p-6 shadow-2xl">
+      <h3 id="confirm-title" class="text-lg font-bold text-white mb-2">¿Confirmar acción?</h3>
+      <p id="confirm-text" class="text-sm text-slate-400 mb-6">Esta acción no se puede deshacer.</p>
+      <div class="flex justify-end gap-3">
+        <button id="confirm-cancel" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-medium transition">Cancelar</button>
+        <button id="confirm-ok" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-semibold transition">Eliminar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL VEHÍCULO (Crear / Editar) -->
+  <div id="vehicle-modal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto no-print">
+    <div class="bg-garaje-card border border-garaje-border rounded-2xl max-w-lg w-full p-6 shadow-2xl my-8">
+      <div class="flex items-center justify-between mb-5">
+        <h2 id="vehicle-modal-title" class="text-xl font-bold text-white flex items-center gap-2">
+          🚗 Nuevo Vehículo
+        </h2>
+        <button onclick="closeVehicleModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">✕</button>
+      </div>
+      <form id="vehicle-form" class="space-y-4">
+        <input type="hidden" id="v-id">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Marca *</label>
+            <input type="text" id="v-marca" required placeholder="Ej: Toyota" class="w-full bg-slate-900 border border-garaje-border rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Modelo *</label>
+            <input type="text" id="v-modelo" required placeholder="Ej: Hilux SRV 4x4" class="w-full bg-slate-900 border border-garaje-border rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Año *</label>
+            <input type="number" id="v-anio" required min="1950" max="2030" placeholder="Ej: 2022" class="w-full bg-slate-900 border border-garaje-border rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Patente / Dominio *</label>
+            <input type="text" id="v-patente" required placeholder="Ej: AF 482 KL" class="w-full bg-slate-900 border border-garaje-border rounded-xl px-3.5 py-2.5 text-sm text-white uppercase focus:outline-none focus:border-amber-500">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Kilometraje Actual *</label>
+            <input type="number" id="v-km" required min="0" placeholder="Ej: 64500" class="w-full bg-slate-900 border border-garaje-border rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Motor / Combustible</label>
+            <input type="text" id="v-motor" placeholder="Ej: 2.8 Turbo Diésel" class="w-full bg-slate-900 border border-garaje-border rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500">
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Color</label>
+            <input type="text" id="v-color" placeholder="Ej: Gris Plata" class="w-full bg-slate-900 border border-garaje-border rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Intervalo de Service (km)</label>
+            <input type="number" id="v-intervalo" value="10000" min="1000" step="1000" class="w-full bg-slate-900 border border-garaje-border rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500">
+          </div>
+        </div>
+        <div class="flex items-center justify-between pt-4 border-t border-garaje-border">
+          <button type="button" id="btn-delete-vehicle" onclick="confirmDeleteCurrentVehicle()" class="hidden px-3 py-2 rounded-xl text-red-400 hover:bg-red-500/10 text-sm font-medium transition">
+            🗑 Eliminar
+          </button>
+          <div class="flex gap-3 ml-auto">
+            <button type="button" onclick="closeVehicleModal()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-medium transition">Cancelar</button>
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold transition shadow-lg shadow-amber-500/20">Guardar Vehículo</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- HEADER SUPERIOR -->
+  <header class="bg-garaje-card/90 backdrop-blur border-b border-garaje-border sticky top-0 z-30 no-print">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Logo -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg font-extrabold tracking-tight text-white leading-none">Garaje Digital</h1>
+          <p class="text-[11px] text-slate-400 font-medium mt-0.5">Bitácora de Mantenimiento Automotriz</p>
+        </div>
+      </div>
+
+      <!-- Selector de Vehículo + Botón Agregar -->
+      <div class="flex items-center gap-2 flex-1 sm:flex-initial justify-end min-w-[240px]">
+        <select id="vehicle-selector" onchange="selectVehicle(this.value)" class="flex-1 sm:w-64 bg-slate-900 border border-garaje-border rounded-xl px-3 py-2 text-sm font-semibold text-white focus:outline-none focus:border-amber-500">
+        </select>
+        <button onclick="openVehicleModal(true)" title="Editar vehículo actual" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-garaje-border text-slate-300 hover:text-white transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+        </button>
+        <button onclick="openVehicleModal(false)" title="Agregar vehículo" class="px-3.5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition flex items-center gap-1.5 shadow-lg shadow-amber-500/20">
+          <span>+</span><span class="hidden sm:inline">Vehículo</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Barra de Pestañas -->
+    <div class="max-w-6xl mx-auto px-4 border-t border-garaje-border/60">
+      <nav class="flex gap-1 overflow-x-auto no-scrollbar py-2" id="tabs-nav">
+        <button data-tab="resumen" onclick="switchTab('resumen')" class="tab-btn px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap transition flex items-center gap-2">
+          📊 Resumen
+        </button>
+        <button data-tab="services" onclick="switchTab('services')" class="tab-btn px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap transition flex items-center gap-2">
+          🛢️ Services
+        </button>
+        <button data-tab="scanner" onclick="switchTab('scanner')" class="tab-btn px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap transition flex items-center gap-2">
+          💻 Scanner OBD2
+        </button>
+        <button data-tab="neumaticos" onclick="switchTab('neumaticos')" class="tab-btn px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap transition flex items-center gap-2">
+          🛞 Neumáticos
+        </button>
+        <button data-tab="qr" onclick="switchTab('qr')" class="tab-btn px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap transition flex items-center gap-2">
+          📱 Código QR
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- CONTENIDO PRINCIPAL -->
+  <main class="max-w-6xl mx-auto px-4 py-6 flex-1 w-full">
+
+    <!-- ===== PESTAÑA: RESUMEN ===== -->
+    <section id="tab-resumen" class="tab-panel space-y-6">
+      <!-- Tarjeta Principal del Vehículo -->
+      <div class="bg-gradient-to-br from-garaje-card to-slate-900 border border-garaje-border rounded-2xl p-5 sm:p-6 shadow-xl">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-2.5 flex-wrap">
+              <span id="sum-patente" class="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-400 font-mono font-bold text-xs tracking-wider uppercase">AF 482 KL</span>
+              <span id="sum-anio" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-semibold text-xs">2022</span>
+              <span id="sum-motor" class="text-xs text-slate-400 font-medium">2.8 Turbo Diésel</span>
+            </div>
+            <h2 id="sum-titulo" class="text-2xl sm:text-3xl font-extrabold text-white mt-2">Toyota Hilux SRV 4x4</h2>
+            <p id="sum-color" class="text-sm text-slate-400 mt-0.5">Color: Gris Plata</p>
+          </div>
+          <!-- Actualizador rápido de KM -->
+          <div class="bg-slate-950/60 border border-garaje-border rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center gap-3">
+            <div>
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Odómetro Actual</p>
+              <p class="text-2xl sm:text-3xl font-extrabold text-white font-mono"><span id="sum-km">64.500</span> <span class="text-sm font-medium text-amber-400">km</span></p>
+            </div>
+            <div class="flex items-center gap-2 w-full sm:w-auto">
+              <input type="number" id="quick-km-input" placeholder="Nuevo km" class="w-28 bg-slate-900 border border-garaje-border rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500">
+              <button onclick="updateQuickKm()" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition whitespace-nowrap">Actualizar</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPIs -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-garaje-card border border-garaje-border rounded-2xl p-5">
+          <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Último Service</p>
+          <p id="kpi-last-service" class="text-xl font-bold text-white mt-1.5">—</p>
+          <p id="kpi-last-oil" class="text-xs text-amber-400 mt-1 font-medium">—</p>
+        </div>
+        <div class="bg-garaje-card border border-garaje-border rounded-2xl p-5">
+          <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Próximo Service</p>
+          <p id="kpi-next-service" class="text-xl font-bold text-white mt-1.5">—</p>
+          <p id="kpi-service-status" class="text-xs mt-1 font-medium">—</p>
+        </div>
+        <div class="bg-garaje-card border border-garaje-border rounded-2xl p-5">
+          <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Último Scanner OBD2</p>
+          <p id="kpi-last-scan" class="text-xl font-bold text-white mt-1.5">—</p>
+          <p id="kpi-scan-status" class="text-xs mt-1 font-medium">—</p>
+        </div>
+        <div class="bg-garaje-card border border-garaje-border rounded-2xl p-5">
+          <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Rotación Neumáticos</p>
+          <p id="kpi-tire-km" class="text-xl font-bold text-white mt-1.5">—</p>
+          <p id="kpi-tire-status" class="text-xs mt-1 font-medium">—</p>
+        </div>
+      </div>
+
+      <!-- Respaldo y Restauración -->
+      <div class="bg-garaje-card border border-garaje-border rounded-2xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div>
+          <h3 class="text-sm font-bold text-white">💾 Respaldo Local de Datos</h3>
+          <p class="text-xs text-slate-400 mt-0.5">Todos tus datos se guardan automáticamente en este navegador. Podés exportar una copia de seguridad en JSON.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="exportBackupJSON()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-garaje-border text-xs font-semibold text-white transition">
+            ⬇ Exportar JSON
+          </button>
+          <label class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-garaje-border text-xs font-semibold text-white transition cursor-pointer">
+            ⬆ Importar JSON
+            <input type="file" accept=".json" onchange="importBackupJSON(event)" class="hidden">
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== PESTAÑA: SERVICES ===== -->
+    <section id="tab-services" class="tab-panel hidden space-y-6">
+      <div class="bg-garaje-card border border-garaje-border rounded-2xl p-5 sm:p-6">
+        <h2 class="text-lg font-bold text-white mb-4 flex items-center gap-2">🛢️ Registrar Nuevo Service / Mantenimiento</h2>
+        <form id="service-form" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Fecha *</label>
+              <input type="date" id="s-fecha" required class="w-full bg-slate-900 border border-garaje-border rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Km del Service *</label>
+              <input type="number" id="s-km" required min="0" placeholder="Ej: 60000" class="w-full bg-slate-900 border border-garaje-border rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Próximo Service (km)</label>
+              <input type="number" id="s-prox-km" min="0" placeholder="Ej: 70000" class="w-full bg-slate-900 border border-garaje-border rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Próximo Service (fecha)</label>
+              <input type="date" id="s-prox-fecha" class="w-full bg-slate-900 border border-garaje-border rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500">
+            </div>
+          </div>
+
+          <!-- Aceite -->
+          <div class="bg-slate-900/60 border border-garaje-border rounded-xl p-4">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-amber-400 mb-3">Aceite de Motor</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Marca del Aceite</label>
+                <input type="text" id="s-aceite-marca" placeholder="Ej: Shell Helix / Mobil 1 / YPF Elaion" class="w-full bg-slate-950 border border-garaje-border rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500">
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Viscosidad / Tipo</label>
+                <input type="text" id="s-aceite-tipo" placeholder="Ej: 5W-30 Sintético" class="w-full bg-slate-950 border border-garaje-border rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500">
+              </div>
+
+              
